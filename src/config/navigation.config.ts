@@ -185,6 +185,16 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     category: 'management',
   },
 
+  {
+    id: 'letters',
+    label: 'E-Surat SPWN',
+    iconName: 'FileText',
+    path: '/letters',
+    badge: 'Nasional',
+    roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN_PUSAT],
+    category: 'management',
+  },
+
   // Analytics
   {
     id: 'analytics',
