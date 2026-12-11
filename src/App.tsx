@@ -36,6 +36,8 @@ import { SkkDetailPage } from './features/skk/pages/SkkDetailPage';
 import { MemberAchievementPage } from './features/achievement/pages/MemberAchievementPage';
 import { AdminPortalPage } from './features/admin/pages/AdminPortalPage';
 import { CodeManagerPage } from './features/developer/pages/CodeManagerPage';
+import { LettersPage } from './features/letters/pages/LettersPage';
+import { LetterVerificationPage } from './features/letters/pages/LetterVerificationPage';
 import { MemberLayout } from './layouts/MemberLayout';
 import { PublicLayout } from './layouts/PublicLayout';
 import { useAdminStore } from './features/admin/stores/adminStore';
@@ -114,6 +116,12 @@ export default function App() {
         }
         return <AnalyticsPage />;
 
+      case 'letters':
+        if (isPublicUser || (currentUser.role !== ROLES.SUPER_ADMIN && currentUser.role !== ROLES.ADMIN_PUSAT)) {
+          return <AuthAccessBarrier featureName="E-Surat SPWN" requiredRole="Administrator Nasional" />;
+        }
+        return <LettersPage />;
+
       case 'admin-portal':
       case 'admin':
       case '/admin':
@@ -175,6 +183,16 @@ export default function App() {
         return isPublicUser ? <PublicHomePage /> : <DashboardPage />;
     }
   };
+
+  // URL verifikasi surat SPWN adalah route publik dan tidak memerlukan login.
+  const isDirectLetterVerificationRoute = typeof window !== 'undefined' && /^\/verifikasi-surat\/[^/]+\/?$/i.test(window.location.pathname);
+  if (isDirectLetterVerificationRoute) {
+    return (
+      <PublicLayout activeNav="verifikasi-surat" onNavigate={(navId) => setActiveView(navId)}>
+        <LetterVerificationPage />
+      </PublicLayout>
+    );
+  }
 
   // URL verifikasi KTA adalah route publik yang selalu menang atas activeView
   // tersimpan maupun status login. Jangan mengalihkan URL QR ke dashboard.
