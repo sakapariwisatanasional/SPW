@@ -1,91 +1,248 @@
-import React from 'react';
-import QRCode from 'qrcode';
-import { Archive, FilePlus2, FileText, Loader2, RefreshCw, Send, ShieldCheck, XCircle } from 'lucide-react';
-import { letterApi, type LetterRecord } from '../../../services/api/letter.api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FileText, Plus, RefreshCw } from 'lucide-react';
+import {
+  letterApi,
+  type LetterRecord,
+  type LetterMasterData,
+  type CreateLetterDraftInput,
+} from '../../../services/api/letter.api';
+import { useAuthStore } from '../../../stores/authStore';
+
+const emptyMaster: LetterMasterData = {
+  letterTypes: [],
+  sifat: [],
+  classifications: [],
+  signatories: [],
+  attachments: [],
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 export const LettersPage: React.FC = () => {
-  const [items, setItems] = React.useState<LetterRecord[]>([]);
-  const [master, setMaster] = React.useState<{ types: { value: string; label: string }[]; natures: string[]; classifications: { value: string; label: string }[]; signers: { name: string; title: string }[] } | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState('');
-  const [notice, setNotice] = React.useState('');
-  const [qrData, setQrData] = React.useState<{ url: string; image: string; number: string } | null>(null);
-  const [form, setForm] = React.useState({
-    letter_type: 'UND', letter_nature: 'Biasa', classification_code: 'ORG.01',
-    subject: '', recipient: '', letter_date: new Date().toISOString().slice(0, 10),
-    attachment: 'Tidak ada', body_text: '', signer_name: 'Rohadi Wijaya',
-    signer_title: 'Pj. Sekretaris SAKA Pariwisata Nasional',
+  const { hasPermission } = useAuthStore();
+  const [items, setItems] = useState<LetterRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [masterLoading, setMasterLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [masterError, setMasterError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [master, setMaster] = useState<LetterMasterData>(emptyMaster);
+  const [form, setForm] = useState<CreateLetterDraftInput>({
+    letter_type: '',
+    sifat: '',
+    subject: '',
+    recipient: '',
+    letter_date: today(),
+    classification: '',
+    attachment: '',
+    body: '',
   });
 
-  const load = React.useCallback(async () => {
-    setLoading(true); setError('');
-    try {
-      const [masterResponse, response] = await Promise.all([letterApi.master(), letterApi.list()]);
-      setMaster(masterResponse.data);
-      setItems(Array.isArray(response.data) ? response.data : []);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Gagal memuat data surat dari GAS.'); }
-    finally { setLoading(false); }
-  }, []);
-  React.useEffect(() => { void load(); }, [load]);
+  const canManage = hasPermission('LETTER_MANAGE');
 
-  const update = (key: keyof typeof form, value: string) => setForm(prev => ({ ...prev, [key]: value }));
-  const createDraft = async (event: React.FormEvent) => {
-    event.preventDefault(); setSaving(true); setError(''); setNotice(''); setQrData(null);
+  const loadLetters = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await letterApi.list();
+      setItems(Array.isArray(response.data) ? response.data : []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat daftar surat.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadMaster = useCallback(async () => {
+    setMasterLoading(true);
+    setMasterError('');
+    try {
+      const response = await letterApi.master();
+      const data = response?.data as Partial<LetterMasterData> | undefined;
+
+      if (!data || !Array.isArray(data.letterTypes) ||
+          !Array.isArray(data.sifat) ||
+          !Array.isArray(data.classifications) ||
+          !Array.isArray(data.attachments)) {
+        throw new Error('Format respons letter.master tidak sesuai. Periksa respons GAS.');
+      }
+
+      const nextMaster: LetterMasterData = {
+        letterTypes: data.letterTypes,
+        sifat: data.sifat,
+        classifications: data.classifications,
+        signatories: Array.isArray(data.signatories) ? data.signatories : [],
+        attachments: data.attachments,
+      };
+
+      setMaster(nextMaster);
+      setForm(current => ({
+        ...current,
+        letter_type: nextMaster.letterTypes.some(x => x.value === current.letter_type)
+          ? current.letter_type : (nextMaster.letterTypes[0]?.value ?? ''),
+        sifat: nextMaster.sifat.some(x => x.value === current.sifat)
+          ? current.sifat : (nextMaster.sifat[0]?.value ?? ''),
+        classification: nextMaster.classifications.some(x => x.value === current.classification)
+          ? current.classification : (nextMaster.classifications[0]?.value ?? ''),
+        attachment: nextMaster.attachments.some(x => x.value === current.attachment)
+          ? current.attachment : (nextMaster.attachments[0]?.value ?? ''),
+      }));
+    } catch (err: unknown) {
+      setMasterError(err instanceof Error ? err.message : 'Gagal memuat master E-Surat.');
+    } finally {
+      setMasterLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLetters();
+    void loadMaster();
+  }, [loadLetters, loadMaster]);
+
+  const updateForm = <K extends keyof CreateLetterDraftInput>(
+    key: K,
+    value: CreateLetterDraftInput[K],
+  ) => setForm(current => ({ ...current, [key]: value }));
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
     try {
       await letterApi.createDraft(form);
-      setNotice('Draft surat berhasil disimpan di database SPWN melalui GAS.');
-      setForm(prev => ({ ...prev, subject: '', recipient: '', body_text: '' }));
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan draft.'); }
-    finally { setSaving(false); }
-  };
-  const publish = async (id: string) => {
-    if (!window.confirm('Terbitkan surat ini? Nomor surat dan token verifikasi akan dibuat oleh GAS.')) return;
-    setSaving(true); setError('');
-    try {
-      const response = await letterApi.publish(id);
-      const letter = response.data;
-      if (letter?.verification_url) {
-        const absoluteUrl = new URL(letter.verification_url, window.location.origin).toString();
-        const image = await QRCode.toDataURL(absoluteUrl, { width: 240, margin: 1, errorCorrectionLevel: 'H' });
-        setQrData({ url: absoluteUrl, image, number: letter.letter_number || '' });
-      }
-      setNotice('Surat berhasil diterbitkan. Nomor dan token verifikasi dibuat oleh GAS.');
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menerbitkan surat.'); }
-    finally { setSaving(false); }
-  };
-  const cancel = async (id: string) => {
-    const reason = window.prompt('Alasan pembatalan surat:');
-    if (!reason?.trim()) return;
-    setSaving(true); setError('');
-    try { await letterApi.cancel(id, reason.trim()); setNotice('Surat dibatalkan. Token verifikasi tetap tercatat dengan status tidak berlaku.'); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Gagal membatalkan surat.'); }
-    finally { setSaving(false); }
+      setShowForm(false);
+      setForm(current => ({ ...current, subject: '', recipient: '', body: '' }));
+      await loadLetters();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan draft surat.');
+    }
   };
 
-  const stats = { total: items.length, drafts: items.filter(x => x.status === 'DRAFT').length, issued: items.filter(x => x.status === 'ISSUED').length, cancelled: items.filter(x => x.status === 'CANCELLED').length };
-  return <div className="mx-auto max-w-7xl space-y-6 pb-12">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">Administrasi Nasional • SPWN</div><h1 className="mt-1 text-2xl font-black text-slate-900">E-Surat SPWN</h1><p className="mt-1 text-sm text-slate-500">Registrasi, penerbitan, dan verifikasi surat resmi SAKA Pariwisata Nasional.</p></div><button onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-semibold text-slate-700"><RefreshCw size={16}/> Muat ulang</button></div>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[{label:'Total surat',value:stats.total,icon:Archive},{label:'Draft',value:stats.drafts,icon:FileText},{label:'Diterbitkan',value:stats.issued,icon:Send},{label:'Dibatalkan',value:stats.cancelled,icon:XCircle}].map(s => <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><s.icon className="text-blue-700" size={20}/><div className="mt-3 text-2xl font-black text-slate-900">{s.value}</div><div className="text-xs text-slate-500">{s.label}</div></div>)}</div>
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}{notice && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
-    {qrData && <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-emerald-200 bg-white p-4"><img src={qrData.image} alt="QR verifikasi surat" className="h-32 w-32"/><div className="min-w-0 flex-1"><div className="font-bold text-slate-900">QR verifikasi diterbitkan</div><div className="mt-1 text-sm text-slate-600">{qrData.number}</div><a className="mt-2 block break-all text-xs text-blue-700 underline" href={qrData.url} target="_blank" rel="noreferrer">{qrData.url}</a></div></div>}
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <form onSubmit={createDraft} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><FilePlus2 className="text-blue-700"/><h2 className="font-bold text-slate-900">Buat draft surat keluar</h2></div>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Jenis surat<select value={form.letter_type} onChange={e=>update('letter_type',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm">{(master?.types || []).map(x=><option key={x.value} value={x.value}>{x.value} – {x.label}</option>)}</select></label><label className="text-xs font-semibold text-slate-600">Sifat surat<select value={form.letter_nature} onChange={e=>update('letter_nature',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm">{(master?.natures || []).map(x=><option key={x}>{x}</option>)}</select></label></div>
-        <label className="block text-xs font-semibold text-slate-600">Klasifikasi arsip<select value={form.classification_code} onChange={e=>update('classification_code',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm">{(master?.classifications || []).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-        <label className="block text-xs font-semibold text-slate-600">Perihal<input required value={form.subject} onChange={e=>update('subject',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Perihal surat"/></label>
-        <label className="block text-xs font-semibold text-slate-600">Tujuan / penerima<textarea required rows={2} value={form.recipient} onChange={e=>update('recipient',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Yth. ..."/></label>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Tanggal surat<input type="date" required value={form.letter_date} onChange={e=>update('letter_date',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Lampiran<select value={form.attachment} onChange={e=>update('attachment',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Tidak ada</option><option>Ada</option></select></label></div>
-        <label className="block text-xs font-semibold text-slate-600">Isi surat<textarea rows={8} value={form.body_text} onChange={e=>update('body_text',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm leading-6" placeholder="Tuliskan isi surat..."/></label>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Nama penandatangan<input required value={form.signer_name} onChange={e=>update('signer_name',e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Jabatan<select value={form.signer_title} onChange={e=>{ const selected = master?.signers.find(x=>x.title===e.target.value); setForm(prev=>({...prev, signer_title:e.target.value, signer_name:selected?.name || prev.signer_name})); }} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm">{(master?.signers || []).map(x=><option key={x.title} value={x.title}>{x.title}</option>)}</select></label></div>
-        <div className="rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-800">Nomor surat dan token QR belum dibuat pada tahap draft. Keduanya ditetapkan oleh GAS saat surat diterbitkan.</div>
-        <button disabled={saving} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">{saving?<Loader2 className="animate-spin" size={16}/>:<FilePlus2 size={16}/>} Simpan draft melalui GAS</button>
-      </form>
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-bold text-slate-900">Agenda surat keluar</h2><span className="text-xs text-slate-500">Data dari GAS</span></div>
-        {loading?<div className="flex items-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="animate-spin" size={16}/> Memuat arsip surat...</div>:items.length===0?<div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Belum ada surat yang tercatat.</div>:<div className="space-y-3">{items.map(item=><article key={item.id} className="rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><div className="text-xs font-bold text-blue-700">{item.letter_number || 'NOMOR BELUM DITERBITKAN'}</div><h3 className="mt-1 font-semibold text-slate-900">{item.subject}</h3><p className="mt-1 text-xs text-slate-500">{item.recipient} • {item.letter_date}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${item.status==='ISSUED'?'bg-emerald-100 text-emerald-800':item.status==='CANCELLED'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800'}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap gap-2">{item.status==='DRAFT'&&<button disabled={saving} onClick={()=>void publish(item.id)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Terbitkan & buat QR</button>}{item.status==='ISSUED'&&<button disabled={saving} onClick={()=>void cancel(item.id)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Batalkan surat</button>}{item.verification_url&&<a href={item.verification_url} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700">Lihat verifikasi</a>}</div></article>)}</div>}
-      </section>
+  const selectClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100';
+  const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100';
+
+  return (
+    <div className="space-y-6 p-5 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">SPWN · Administrasi Nasional</p>
+          <h1 className="text-2xl font-bold text-slate-900">E-Surat Nasional</h1>
+          <p className="mt-1 text-sm text-slate-500">Pengelolaan surat masuk, surat keluar, dan verifikasi dokumen.</p>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => { void loadLetters(); void loadMaster(); }} className="rounded-lg border px-3 py-2 text-sm">
+            <RefreshCw className="mr-1 inline h-4 w-4" /> Muat ulang
+          </button>
+          {canManage && (
+            <button type="button" onClick={() => setShowForm(value => !value)} className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">
+              <Plus className="mr-1 inline h-4 w-4" /> Buat draft
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {masterError && (
+        <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Master pilihan belum dapat dimuat: {masterError}
+          <button type="button" onClick={() => void loadMaster()} className="ml-2 font-semibold underline">Coba lagi</button>
+        </div>
+      )}
+
+      {showForm && (
+        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2">
+          <div className="flex items-center gap-2 md:col-span-2">
+            <FileText className="h-6 w-6 text-blue-700" />
+            <h2 className="font-semibold text-slate-900">Buat draft surat keluar</h2>
+            {masterLoading && <span className="text-xs text-slate-500">Memuat pilihan...</span>}
+          </div>
+
+          <label className="text-sm text-slate-700">
+            Jenis surat
+            <select required disabled={masterLoading || master.letterTypes.length === 0} className={selectClass}
+              value={form.letter_type} onChange={event => updateForm('letter_type', event.target.value)}>
+              <option value="">Pilih jenis surat</option>
+              {master.letterTypes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700">
+            Sifat surat
+            <select required disabled={masterLoading || master.sifat.length === 0} className={selectClass}
+              value={form.sifat} onChange={event => updateForm('sifat', event.target.value)}>
+              <option value="">Pilih sifat surat</option>
+              {master.sifat.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700 md:col-span-2">
+            Klasifikasi arsip
+            <select required disabled={masterLoading || master.classifications.length === 0} className={selectClass}
+              value={form.classification} onChange={event => updateForm('classification', event.target.value)}>
+              <option value="">Pilih klasifikasi arsip</option>
+              {master.classifications.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700 md:col-span-2">
+            Perihal
+            <input required className={inputClass} placeholder="Perihal surat" value={form.subject}
+              onChange={event => updateForm('subject', event.target.value)} />
+          </label>
+
+          <label className="text-sm text-slate-700 md:col-span-2">
+            Tujuan / penerima
+            <textarea required rows={3} className={inputClass} placeholder="Yth. ..."
+              value={form.recipient} onChange={event => updateForm('recipient', event.target.value)} />
+          </label>
+
+          <label className="text-sm text-slate-700">
+            Tanggal surat
+            <input type="date" required className={inputClass} value={form.letter_date}
+              onChange={event => updateForm('letter_date', event.target.value)} />
+          </label>
+
+          <label className="text-sm text-slate-700">
+            Lampiran
+            <select required disabled={masterLoading || master.attachments.length === 0} className={selectClass}
+              value={form.attachment} onChange={event => updateForm('attachment', event.target.value)}>
+              <option value="">Pilih lampiran</option>
+              {master.attachments.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700 md:col-span-2">
+            Isi surat
+            <textarea rows={7} className={inputClass} placeholder="Tuliskan isi surat..."
+              value={form.body} onChange={event => updateForm('body', event.target.value)} />
+          </label>
+
+          <div className="flex justify-end gap-2 md:col-span-2">
+            <button type="button" onClick={() => setShowForm(false)} className="rounded-lg border px-4 py-2">Batal</button>
+            <button type="submit" disabled={masterLoading || !master.letterTypes.length || !master.sifat.length || !master.classifications.length || !master.attachments.length}
+              className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50">Simpan draft</button>
+          </div>
+        </form>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center gap-2 border-b p-4">
+          <FileText className="h-5 w-5 text-blue-700" />
+          <h2 className="font-semibold">Agenda surat keluar</h2>
+        </div>
+        {loading ? <p className="p-5 text-sm text-slate-500">Memuat data...</p>
+          : items.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">Belum ada draft surat.</p>
+          : <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left"><tr><th className="p-3">Perihal</th><th className="p-3">Jenis</th><th className="p-3">Tanggal</th><th className="p-3">Status</th></tr></thead>
+                <tbody>{items.map(item => (
+                  <tr key={item.id} className="border-t">
+                    <td className="p-3">{item.subject}</td><td className="p-3">{item.letter_type}</td>
+                    <td className="p-3">{item.letter_date}</td><td className="p-3">{item.status}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>}
+      </div>
     </div>
-  </div>;
+  );
 };
