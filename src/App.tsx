@@ -25,7 +25,6 @@ import { DashboardPage } from './features/dashboard/pages/DashboardPage';
 import { MembershipPage } from './features/membership/pages/MembershipPage';
 import { VerificationPage } from './pages/public/VerificationPage';
 import { LetterVerificationPage } from './features/letters/pages/LetterVerificationPage';
-import { LetterVerificationPage } from './features/letters/pages/LetterVerificationPage';
 import { PublicRegistrationPage } from './features/membership/pages/PublicRegistrationPage';
 import { TourismPage } from './features/tourism/pages/TourismPage';
 import { ContentPage } from './features/content/pages/ContentPage';
@@ -177,16 +176,6 @@ export default function App() {
         return isPublicUser ? <PublicHomePage /> : <DashboardPage />;
     }
   };
-
-  // URL verifikasi surat SPWN bersifat publik dan tidak memerlukan login.
-  const isLetterVerificationRoute = typeof window !== 'undefined' && /^\/verifikasi-surat\/[^/]+\/?$/i.test(window.location.pathname);
-  if (isLetterVerificationRoute) {
-    return (
-      <PublicLayout activeNav="verifikasi" onNavigate={(navId) => setActiveView(navId)}>
-        <LetterVerificationPage />
-      </PublicLayout>
-    );
-  }
 
   // URL verifikasi surat SPWN bersifat publik dan tidak memerlukan login.
   const isLetterVerificationRoute = typeof window !== 'undefined' && /^\/verifikasi-surat\/[^/]+\/?$/i.test(window.location.pathname);
