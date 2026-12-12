@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Home,
-  FileText,
   LayoutDashboard,
   Users,
   QrCode,
@@ -15,6 +14,7 @@ import {
   Award,
   Code2,
   UserPlus,
+  FileText,
   X,
   ChevronLeft,
   ChevronRight,
@@ -31,7 +31,6 @@ import { cn } from '../../utils/cn';
 
 const iconMap: Record<string, React.ReactNode> = {
   Home: <Home className="w-4 h-4 shrink-0" />,
-  FileText: <FileText className="w-4 h-4 shrink-0" />,
   LayoutDashboard: <LayoutDashboard className="w-4 h-4 shrink-0" />,
   UserPlus: <UserPlus className="w-4 h-4 shrink-0" />,
   Users: <Users className="w-4 h-4 shrink-0" />,
@@ -45,6 +44,7 @@ const iconMap: Record<string, React.ReactNode> = {
   ShieldCheck: <ShieldCheck className="w-4 h-4 shrink-0" />,
   Palette: <Palette className="w-4 h-4 shrink-0" />,
   Code2: <Code2 className="w-4 h-4 shrink-0" />,
+  FileText: <FileText className="w-4 h-4 shrink-0" />,
 };
 
 export const Sidebar: React.FC = () => {
