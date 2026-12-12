@@ -60,6 +60,18 @@ export const letterApi = {
   submit: (id: string) =>
     apiClient.post<{ id: string; status: string }>('letter.submit', { id }),
 
+  pendingApproval: () =>
+    apiClient.get<LetterRecord[]>('letter.pendingApproval'),
+
+  approve: (id: string, note = '') =>
+    apiClient.post<{ id: string; status: string; next_step?: string }>('letter.approve', { id, note }),
+
+  returnRevision: (id: string, note: string) =>
+    apiClient.post<{ id: string; status: string }>('letter.returnRevision', { id, note }),
+
+  reject: (id: string, reason: string) =>
+    apiClient.post<{ id: string; status: string }>('letter.reject', { id, reason }),
+
   verify: (token: string) =>
     apiClient.get<Record<string, unknown>>('letter.verify', { token }),
 };
