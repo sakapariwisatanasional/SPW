@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldAlert, Clock3, FileCheck2 } from 'lucide-react';
-import { letterVerificationApi, LetterVerificationResult } from '../../services/api/letter-verification.api';
+import { letterVerificationApi, LetterVerificationResult } from '../../../services/api/letter-verification.api';
 
 export const LetterVerificationPage: React.FC = () => {
   const [data, setData] = useState<LetterVerificationResult | null>(null);
