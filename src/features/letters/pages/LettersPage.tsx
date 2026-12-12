@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, Plus, RefreshCw, Eye, Printer, Send, X } from 'lucide-react';
+import { FileText, Plus, RefreshCw, Eye, Printer, Send, X, ClipboardCheck, CheckCircle2, RotateCcw, Ban } from 'lucide-react';
 import {
   letterApi,
   type LetterRecord,
@@ -21,6 +21,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 export const LettersPage: React.FC = () => {
   const { hasPermission } = useAuthStore();
   const [items, setItems] = useState<LetterRecord[]>([]);
+  const [pendingItems, setPendingItems] = useState<LetterRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<'agenda' | 'approval'>('agenda');
+  const [pendingLoading, setPendingLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [masterLoading, setMasterLoading] = useState(false);
   const [error, setError] = useState('');
@@ -29,6 +32,7 @@ export const LettersPage: React.FC = () => {
   const [selectedLetter, setSelectedLetter] = useState<LetterRecord | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [decisionNote, setDecisionNote] = useState('');
   const [master, setMaster] = useState<LetterMasterData>(emptyMaster);
   const [form, setForm] = useState<CreateLetterDraftInput>({
     letter_type: '',
@@ -42,6 +46,7 @@ export const LettersPage: React.FC = () => {
   });
 
   const canManage = hasPermission('LETTER_MANAGE');
+  const canApprove = hasPermission('LETTER_APPROVE');
 
   const loadLetters = useCallback(async () => {
     setLoading(true);
@@ -55,6 +60,20 @@ export const LettersPage: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  const loadPending = useCallback(async () => {
+    if (!canApprove) return;
+    setPendingLoading(true);
+    setActionError('');
+    try {
+      const response = await letterApi.pendingApproval();
+      setPendingItems(Array.isArray(response.data) ? response.data : []);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal memuat antrean persetujuan.');
+    } finally {
+      setPendingLoading(false);
+    }
+  }, [canApprove]);
 
   const loadMaster = useCallback(async () => {
     setMasterLoading(true);
@@ -100,7 +119,8 @@ export const LettersPage: React.FC = () => {
   useEffect(() => {
     void loadLetters();
     void loadMaster();
-  }, [loadLetters, loadMaster]);
+    if (canApprove) void loadPending();
+  }, [loadLetters, loadMaster, loadPending, canApprove]);
 
   const updateForm = <K extends keyof CreateLetterDraftInput>(
     key: K,
@@ -135,6 +155,63 @@ export const LettersPage: React.FC = () => {
       await loadLetters();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Gagal mengajukan surat.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const approveLetter = async (letter: LetterRecord) => {
+    if (!window.confirm('Setujui surat ini? Persetujuan ini belum menerbitkan nomor surat, PDF, atau QR Code.')) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await letterApi.approve(letter.id, decisionNote);
+      setSelectedLetter(null);
+      setDecisionNote('');
+      await Promise.all([loadLetters(), loadPending()]);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menyetujui surat.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const returnLetterForRevision = async (letter: LetterRecord) => {
+    const note = decisionNote.trim();
+    if (!note) {
+      setActionError('Catatan revisi wajib diisi sebelum mengembalikan surat.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await letterApi.returnRevision(letter.id, note);
+      setSelectedLetter(null);
+      setDecisionNote('');
+      await Promise.all([loadLetters(), loadPending()]);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal mengembalikan surat.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const rejectLetter = async (letter: LetterRecord) => {
+    const reason = decisionNote.trim();
+    if (!reason) {
+      setActionError('Alasan penolakan wajib diisi.');
+      return;
+    }
+    if (!window.confirm('Tolak surat ini? Tindakan ini akan dicatat dalam riwayat audit.')) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await letterApi.reject(letter.id, reason);
+      setSelectedLetter(null);
+      setDecisionNote('');
+      await Promise.all([loadLetters(), loadPending()]);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menolak surat.');
     } finally {
       setActionLoading(false);
     }
@@ -175,7 +252,21 @@ export const LettersPage: React.FC = () => {
         </div>
       )}
 
-      {showForm && (
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setActiveTab('agenda')}
+          className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'agenda' ? 'bg-blue-700 text-white' : 'border bg-white text-slate-700'}`}>
+          <FileText className="mr-2 inline h-4 w-4" /> Agenda Surat Keluar
+        </button>
+        {canApprove && (
+          <button type="button" onClick={() => { setActiveTab('approval'); void loadPending(); }}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'approval' ? 'bg-blue-700 text-white' : 'border bg-white text-slate-700'}`}>
+            <ClipboardCheck className="mr-2 inline h-4 w-4" /> Antrean Persetujuan
+            {pendingItems.length > 0 && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{pendingItems.length}</span>}
+          </button>
+        )}
+      </div>
+
+      {showForm && activeTab === 'agenda' && (
         <form onSubmit={submit} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2">
           <div className="flex items-center gap-2 md:col-span-2">
             <FileText className="h-6 w-6 text-blue-700" />
@@ -251,7 +342,7 @@ export const LettersPage: React.FC = () => {
         </form>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {activeTab === 'agenda' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b p-4">
           <FileText className="h-5 w-5 text-blue-700" />
           <h2 className="font-semibold">Agenda surat keluar</h2>
@@ -288,7 +379,38 @@ export const LettersPage: React.FC = () => {
                 ))}</tbody>
               </table>
             </div>}
-      </div>
+      </div>}
+
+      {activeTab === 'approval' && canApprove && (
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex items-center justify-between border-b p-4">
+            <div>
+              <h2 className="font-semibold text-slate-900">Antrean Persetujuan Pj. Sekretaris</h2>
+              <p className="text-sm text-slate-500">Surat yang menunggu pemeriksaan dan keputusan.</p>
+            </div>
+            <button type="button" onClick={() => void loadPending()} className="rounded-lg border px-3 py-2 text-sm">
+              <RefreshCw className="mr-1 inline h-4 w-4" /> Muat ulang
+            </button>
+          </div>
+          {pendingLoading ? <p className="p-6 text-sm text-slate-500">Memuat antrean persetujuan...</p>
+            : pendingItems.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">Tidak ada surat yang menunggu persetujuan.</p>
+            : <div className="divide-y">
+              {pendingItems.map(letter => (
+                <div key={letter.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-900">{letter.subject}</p>
+                    <p className="mt-1 text-xs text-slate-500">{letter.letter_type} · {letter.sifat} · {letter.letter_date}</p>
+                    <span className="mt-2 inline-block rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">SUBMITTED</span>
+                  </div>
+                  <button type="button" onClick={() => { setSelectedLetter(letter); setDecisionNote(''); setActionError(''); }}
+                    className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">
+                    <Eye className="mr-1 inline h-4 w-4" /> Periksa surat
+                  </button>
+                </div>
+              ))}
+            </div>}
+        </section>
+      )}
 
       {actionError && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -339,6 +461,32 @@ export const LettersPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {canApprove && selectedLetter.status === 'SUBMITTED' && (
+              <div className="border-t bg-slate-50 p-4">
+                <label className="block text-sm font-medium text-slate-700">
+                  Catatan pemeriksaan (wajib untuk revisi/penolakan)
+                  <textarea value={decisionNote} onChange={event => setDecisionNote(event.target.value)}
+                    rows={3} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3"
+                    placeholder="Tuliskan catatan untuk admin..." />
+                </label>
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <button type="button" disabled={actionLoading} onClick={() => void returnLetterForRevision(selectedLetter)}
+                    className="rounded-lg border border-amber-300 px-3 py-2 text-sm text-amber-800 disabled:opacity-50">
+                    <RotateCcw className="mr-1 inline h-4 w-4" /> Kembalikan revisi
+                  </button>
+                  <button type="button" disabled={actionLoading} onClick={() => void rejectLetter(selectedLetter)}
+                    className="rounded-lg border border-red-300 px-3 py-2 text-sm text-red-700 disabled:opacity-50">
+                    <Ban className="mr-1 inline h-4 w-4" /> Tolak
+                  </button>
+                  <button type="button" disabled={actionLoading} onClick={() => void approveLetter(selectedLetter)}
+                    className="rounded-lg bg-green-700 px-3 py-2 text-sm text-white disabled:opacity-50">
+                    <CheckCircle2 className="mr-1 inline h-4 w-4" /> Setujui
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-500">Persetujuan mengubah status menjadi APPROVED. Penerbitan nomor, PDF, dan QR Code merupakan tahap berikutnya.</p>
+              </div>
+            )}
 
             <div className="flex flex-wrap justify-end gap-2 border-t p-4">
               <button type="button" onClick={printSelectedLetter} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
