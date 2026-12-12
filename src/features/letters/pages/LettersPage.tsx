@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, Plus, RefreshCw } from 'lucide-react';
+import { FileText, Plus, RefreshCw, Eye, Printer, Send, X } from 'lucide-react';
 import {
   letterApi,
   type LetterRecord,
@@ -26,6 +26,9 @@ export const LettersPage: React.FC = () => {
   const [error, setError] = useState('');
   const [masterError, setMasterError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [selectedLetter, setSelectedLetter] = useState<LetterRecord | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [master, setMaster] = useState<LetterMasterData>(emptyMaster);
   const [form, setForm] = useState<CreateLetterDraftInput>({
     letter_type: '',
@@ -115,6 +118,30 @@ export const LettersPage: React.FC = () => {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan draft surat.');
     }
+  };
+
+  const submitExistingDraft = async (letter: LetterRecord) => {
+    if (!letter.id) return;
+    const confirmed = window.confirm(
+      'Ajukan surat ini kepada Pj. Sekretaris untuk diperiksa? Setelah diajukan, surat masuk antrean persetujuan.'
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await letterApi.submit(letter.id);
+      setSelectedLetter(null);
+      await loadLetters();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal mengajukan surat.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const printSelectedLetter = () => {
+    window.print();
   };
 
   const selectClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100';
@@ -233,16 +260,101 @@ export const LettersPage: React.FC = () => {
           : items.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">Belum ada draft surat.</p>
           : <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left"><tr><th className="p-3">Perihal</th><th className="p-3">Jenis</th><th className="p-3">Tanggal</th><th className="p-3">Status</th></tr></thead>
+                <thead className="bg-slate-50 text-left"><tr><th className="p-3">Perihal</th><th className="p-3">Jenis</th><th className="p-3">Tanggal</th><th className="p-3">Status</th><th className="p-3">Aksi</th></tr></thead>
                 <tbody>{items.map(item => (
                   <tr key={item.id} className="border-t">
-                    <td className="p-3">{item.subject}</td><td className="p-3">{item.letter_type}</td>
-                    <td className="p-3">{item.letter_date}</td><td className="p-3">{item.status}</td>
+                    <td className="p-3">{item.subject}</td>
+                    <td className="p-3">{item.letter_type}</td>
+                    <td className="p-3">{item.letter_date}</td>
+                    <td className="p-3">
+                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">{item.status}</span>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => { setActionError(''); setSelectedLetter(item); }}
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs">
+                          <Eye className="h-3.5 w-3.5" /> Detail / Preview
+                        </button>
+                        {canManage && (item.status === 'DRAFT' || item.status === 'REVISION') && (
+                          <button type="button" disabled={actionLoading}
+                            onClick={() => void submitExistingDraft(item)}
+                            className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-2 py-1.5 text-xs text-white disabled:opacity-50">
+                            <Send className="h-3.5 w-3.5" /> Ajukan
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
             </div>}
       </div>
+
+      {actionError && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {selectedLetter && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 md:p-8">
+          <section className="my-auto w-full max-w-4xl rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b p-4">
+              <div>
+                <h2 className="font-semibold text-slate-900">Detail dan preview surat</h2>
+                <p className="text-xs text-slate-500">Data draft dari agenda surat keluar</p>
+              </div>
+              <button type="button" aria-label="Tutup" onClick={() => setSelectedLetter(null)} className="rounded-md p-2 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div id="letter-print-area" className="max-h-[70vh] overflow-y-auto p-6 md:p-10">
+              <div className="mx-auto max-w-3xl text-slate-900">
+                <div className="border-b-2 border-slate-900 pb-3 text-center">
+                  <h3 className="text-lg font-bold uppercase">SAKA PARIWISATA NASIONAL</h3>
+                  <p className="text-sm">Sekretariat SAKA Pariwisata Nasional</p>
+                </div>
+                <div className="my-5 text-center">
+                  <h3 className="font-bold uppercase">DRAFT SURAT</h3>
+                  <p className="text-sm">Nomor: Belum diterbitkan</p>
+                </div>
+                <div className="space-y-2 text-sm">
+                  <p><strong>Perihal:</strong> {selectedLetter.subject || '-'}</p>
+                  <p><strong>Jenis:</strong> {selectedLetter.letter_type || '-'}</p>
+                  <p><strong>Sifat:</strong> {selectedLetter.sifat || '-'}</p>
+                  <p><strong>Klasifikasi:</strong> {selectedLetter.classification || '-'}</p>
+                  <p><strong>Lampiran:</strong> {selectedLetter.attachment || 'Tidak ada'}</p>
+                  <p><strong>Tanggal:</strong> {selectedLetter.letter_date || '-'}</p>
+                  <p className="pt-4 whitespace-pre-wrap">{selectedLetter.recipient || '-'}</p>
+                  <div className="min-h-40 whitespace-pre-wrap pt-4">{selectedLetter.body || 'Isi surat belum tersedia pada data daftar. Periksa apakah endpoint letter.list mengembalikan field body.'}</div>
+                  <div className="pt-8">
+                    <p>Hormat kami,</p>
+                    <p className="mt-16 font-semibold">{selectedLetter.signatory_name || 'Penandatangan belum ditetapkan'}</p>
+                    <p>{selectedLetter.signatory_title || 'Jabatan belum ditetapkan'}</p>
+                  </div>
+                </div>
+                <p className="mt-8 border-t pt-3 text-center text-xs text-slate-500">
+                  Pratinjau internal. Dokumen ini belum disahkan dan belum menjadi surat resmi SPWN.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t p-4">
+              <button type="button" onClick={printSelectedLetter} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                <Printer className="h-4 w-4" /> Cetak preview
+              </button>
+              {canManage && (selectedLetter.status === 'DRAFT' || selectedLetter.status === 'REVISION') && (
+                <button type="button" disabled={actionLoading} onClick={() => void submitExistingDraft(selectedLetter)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm text-white disabled:opacity-50">
+                  <Send className="h-4 w-4" /> Ajukan persetujuan
+                </button>
+              )}
+              <button type="button" onClick={() => setSelectedLetter(null)} className="rounded-lg border px-3 py-2 text-sm">Tutup</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };
