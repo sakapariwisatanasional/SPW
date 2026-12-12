@@ -11,6 +11,12 @@ export interface LetterRecord {
   attachment: string;
   status: string;
   created_at: string;
+  body?: string;
+  letter_number?: string;
+  signatory_name?: string;
+  signatory_title?: string;
+  revision_note?: string;
+  rejection_reason?: string;
 }
 
 export interface CreateLetterDraftInput {
@@ -50,6 +56,9 @@ export const letterApi = {
 
   createDraft: (input: CreateLetterDraftInput) =>
     apiClient.post<{ id: string; status: string }>('letter.createDraft', input),
+
+  submit: (id: string) =>
+    apiClient.post<{ id: string; status: string }>('letter.submit', { id }),
 
   verify: (token: string) =>
     apiClient.get<Record<string, unknown>>('letter.verify', { token }),
