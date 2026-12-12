@@ -1,47 +1,56 @@
-import { apiClient, type ApiResponse } from './apiClient';
+import { apiClient } from './apiClient';
 
 export interface LetterRecord {
   id: string;
-  direction: 'OUTGOING' | 'INCOMING';
-  status: 'DRAFT' | 'ISSUED' | 'CANCELLED';
-  letter_number?: string;
   letter_type: string;
-  letter_nature: string;
-  classification_code: string;
+  sifat: string;
   subject: string;
   recipient: string;
   letter_date: string;
+  classification: string;
   attachment: string;
-  body_text?: string;
-  signer_name: string;
-  signer_title: string;
-  qr_token?: string;
-  verification_url?: string;
+  status: string;
   created_at: string;
-  issued_at?: string;
 }
 
-export interface LetterDraftPayload {
+export interface CreateLetterDraftInput {
   letter_type: string;
-  letter_nature: string;
-  classification_code: string;
+  sifat: string;
   subject: string;
   recipient: string;
   letter_date: string;
+  classification: string;
   attachment: string;
-  body_text: string;
-  signer_name: string;
-  signer_title: string;
+  body: string;
 }
 
-export interface LetterMaster { types: { value: string; label: string }[]; natures: string[]; classifications: { value: string; label: string }[]; signers: { name: string; title: string }[]; }
+export interface LetterMasterOption {
+  value: string;
+  label: string;
+}
+
+export interface LetterSignatoryOption {
+  value: string;
+  name: string;
+  title: string;
+}
+
+export interface LetterMasterData {
+  letterTypes: LetterMasterOption[];
+  sifat: LetterMasterOption[];
+  classifications: LetterMasterOption[];
+  signatories: LetterSignatoryOption[];
+  attachments: LetterMasterOption[];
+}
 
 export const letterApi = {
-  master: () => apiClient.get<LetterMaster>('letter.master'),
   list: () => apiClient.get<LetterRecord[]>('letter.list'),
-  createDraft: (payload: LetterDraftPayload) =>
-    apiClient.post<LetterRecord>('letter.createDraft', payload),
-  publish: (id: string) => apiClient.post<LetterRecord>('letter.publish', { id }),
-  cancel: (id: string, reason: string) => apiClient.post<LetterRecord>('letter.cancel', { id, reason }),
-  verify: (token: string) => apiClient.get<LetterRecord>('letter.verify', { token }),
+
+  master: () => apiClient.get<LetterMasterData>('letter.master'),
+
+  createDraft: (input: CreateLetterDraftInput) =>
+    apiClient.post<{ id: string; status: string }>('letter.createDraft', input),
+
+  verify: (token: string) =>
+    apiClient.get<Record<string, unknown>>('letter.verify', { token }),
 };
