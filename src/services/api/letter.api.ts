@@ -17,6 +17,8 @@ export interface LetterRecord {
   signatory_title?: string;
   revision_note?: string;
   rejection_reason?: string;
+  verification_token?: string;
+  published_at?: string;
 }
 
 export interface CreateLetterDraftInput {
@@ -72,6 +74,9 @@ export const letterApi = {
   reject: (id: string, reason: string) =>
     apiClient.post<{ id: string; status: string }>('letter.reject', { id, reason }),
 
+  publish: (id: string, letter_number: string, signatory_name: string, signatory_title: string) =>
+    apiClient.post<{ id: string; status: string; verification_token: string; verification_url: string }>('letter.publish', { id, letter_number, signatory_name, signatory_title }),
+
   verify: (token: string) =>
-    apiClient.get<Record<string, unknown>>('letter.verify', { token }),
+    apiClient.get<Record<string, unknown>>('letter.verify', { token }, { token: null }),
 };
