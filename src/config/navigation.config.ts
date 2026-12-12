@@ -174,6 +174,16 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     category: 'ecosystem',
   },
 
+  // Administrasi Persuratan Nasional SPWN
+  {
+    id: 'e-surat',
+    label: 'E-Surat Nasional',
+    iconName: 'FileText',
+    path: '/admin/e-surat',
+    roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN_PUSAT],
+    category: 'management',
+  },
+
   // Admin Portal & Ekosistem Wilayah
   {
     id: 'admin-portal',
@@ -182,16 +192,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     path: '/admin',
     badge: 'KTA & Wilayah',
     roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN_PUSAT, ROLES.ADMIN_WILAYAH],
-    category: 'management',
-  },
-
-  {
-    id: 'letters',
-    label: 'E-Surat SPWN',
-    iconName: 'FileText',
-    path: '/letters',
-    badge: 'Nasional',
-    roles: [ROLES.SUPER_ADMIN, ROLES.ADMIN_PUSAT],
     category: 'management',
   },
 
