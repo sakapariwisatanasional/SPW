@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { FileText, Plus, RefreshCw, Eye, Printer, Send, X, ClipboardCheck, CheckCircle2, RotateCcw, Ban } from 'lucide-react';
 import {
   letterApi,
@@ -30,6 +31,8 @@ export const LettersPage: React.FC = () => {
   const [masterError, setMasterError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [selectedLetter, setSelectedLetter] = useState<LetterRecord | null>(null);
+  const [letterQrDataUrl, setLetterQrDataUrl] = useState('');
+  const [letterQrError, setLetterQrError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
@@ -44,6 +47,19 @@ export const LettersPage: React.FC = () => {
     attachment: '',
     body: '',
   });
+
+  useEffect(() => {
+    let active = true;
+    setLetterQrDataUrl('');
+    setLetterQrError('');
+    const token = String((selectedLetter as any)?.verification_token || '').trim();
+    if (!selectedLetter || !token || ['DRAFT', 'REVISION'].includes(selectedLetter.status)) return;
+    const url = `https://spwapp.vercel.app/verifikasi-surat/${encodeURIComponent(token)}`;
+    QRCode.toDataURL(url, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
+      .then(value => { if (active) setLetterQrDataUrl(value); })
+      .catch(() => { if (active) setLetterQrError('QR Code belum dapat dibuat.'); });
+    return () => { active = false; };
+  }, [selectedLetter]);
 
   const canManage = hasPermission('LETTER_MANAGE');
   const canApprove = hasPermission('LETTER_APPROVE');
@@ -461,6 +477,17 @@ export const LettersPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {selectedLetter.status !== 'DRAFT' && selectedLetter.status !== 'REVISION' && (
+              <div className="border-t bg-white p-5">
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <h3 className="font-semibold text-slate-800">QR Verifikasi Surat SPWN</h3>
+                  {letterQrDataUrl ? <img src={letterQrDataUrl} alt="QR verifikasi surat SPWN" className="h-40 w-40" /> : <p className="text-sm text-slate-500">{letterQrError || 'Menyiapkan QR Code...'}</p>}
+                  <p className="max-w-xl break-all text-xs text-slate-500">Token: {(selectedLetter as any).verification_token || 'Token belum tersedia. Ajukan ulang surat setelah backend diperbarui.'}</p>
+                  <p className="text-xs text-slate-500">QR menunjukkan status terkini. Hanya status PUBLISHED yang dinyatakan valid.</p>
+                </div>
+              </div>
+            )}
 
             {canApprove && selectedLetter.status === 'SUBMITTED' && (
               <div className="border-t bg-slate-50 p-4">
