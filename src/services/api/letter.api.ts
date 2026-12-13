@@ -43,6 +43,22 @@ export interface LetterSignatoryOption {
   title: string;
 }
 
+export interface LetterVerificationResult {
+  valid: boolean;
+  status: string;
+  message: string;
+  nomor?: string;
+  perihal?: string;
+  jenis?: string;
+  sifat?: string;
+  tanggal?: string;
+  tujuan?: string;
+  penerbit?: string;
+  penandatangan?: string;
+  jabatan?: string;
+  diterbitkan_pada?: string;
+}
+
 export interface LetterMasterData {
   letterTypes: LetterMasterOption[];
   sifat: LetterMasterOption[];
@@ -77,6 +93,12 @@ export const letterApi = {
   publish: (id: string, letter_number: string, signatory_name: string, signatory_title: string) =>
     apiClient.post<{ id: string; status: string; verification_token: string; verification_url: string }>('letter.publish', { id, letter_number, signatory_name, signatory_title }),
 
-  verify: (token: string) =>
-    apiClient.get<Record<string, unknown>>('letter.verify', { token }, { token: null }),
+  verify: async (token: string) => {
+    const response = await apiClient.get<LetterVerificationResult>(
+      'letter.verify',
+      { token },
+      { token: null }
+    );
+    return response;
+  },
 };
