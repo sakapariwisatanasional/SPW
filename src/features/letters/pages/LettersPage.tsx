@@ -34,7 +34,6 @@ export const LettersPage: React.FC = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
-  const [publishNumber, setPublishNumber] = useState('');
   const [publishSignatoryName, setPublishSignatoryName] = useState('');
   const [publishSignatoryTitle, setPublishSignatoryTitle] = useState('');
   const [master, setMaster] = useState<LetterMasterData>(emptyMaster);
@@ -246,8 +245,8 @@ export const LettersPage: React.FC = () => {
   };
 
   const publishLetter = async (letter: LetterRecord) => {
-    if (!publishNumber.trim() || !publishSignatoryName.trim() || !publishSignatoryTitle.trim()) {
-      setActionError('Nomor surat, nama penandatangan, dan jabatan wajib diisi.');
+    if (!publishSignatoryName.trim() || !publishSignatoryTitle.trim()) {
+      setActionError('Nama dan jabatan penandatangan wajib diisi. Nomor surat akan dibuat otomatis oleh sistem.');
       return;
     }
     if (!window.confirm('Terbitkan surat ini? Setelah diterbitkan, status verifikasi publik menjadi DOKUMEN VALID.')) return;
@@ -256,14 +255,15 @@ export const LettersPage: React.FC = () => {
     try {
       const response = await letterApi.publish(
         letter.id,
-        publishNumber.trim(),
         publishSignatoryName.trim(),
         publishSignatoryTitle.trim()
       );
+      const generatedNumber = response.data?.letter_number || '';
+      if (!generatedNumber) throw new Error('Surat berhasil diproses tetapi nomor otomatis tidak diterima. Periksa backend sebelum mencoba menerbitkan ulang.');
       const updated: LetterRecord = {
         ...letter,
         status: 'PUBLISHED',
-        letter_number: publishNumber.trim(),
+        letter_number: generatedNumber,
         signatory_name: publishSignatoryName.trim(),
         signatory_title: publishSignatoryTitle.trim(),
         verification_token: response.data?.verification_token || letter.verification_token,
@@ -271,7 +271,6 @@ export const LettersPage: React.FC = () => {
       };
       setSelectedLetter(updated);
       setItems(current => current.map(item => item.id === letter.id ? updated : item));
-      setPublishNumber('');
       setPublishSignatoryName('');
       setPublishSignatoryTitle('');
       await loadLetters();
@@ -577,15 +576,13 @@ export const LettersPage: React.FC = () => {
               <div className="border-t bg-blue-50 p-4">
                 <h3 className="font-semibold text-slate-900">Penerbitan surat</h3>
                 <p className="mt-1 text-sm text-slate-600">
-                  Isi nomor surat serta nama dan jabatan penandatangan secara manual. QR verifikasi akan menggunakan token surat yang sama.
+                  Nomor surat akan dibuat otomatis berdasarkan jenis surat, klasifikasi arsip, dan tahun penerbitan. Nama dan jabatan penandatangan tetap diisi manual.
                 </p>
+                <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3 text-sm text-blue-900">
+                  <strong>Nomor surat:</strong> dibuat otomatis saat tombol Terbitkan ditekan.
+                  <span className="mt-1 block text-xs text-blue-700">Format: nomor urut / SPWN / jenis / klasifikasi / bulan Romawi / tahun.</span>
+                </div>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <label className="text-sm font-medium text-slate-700 md:col-span-2">
-                    Nomor surat
-                    <input value={publishNumber} onChange={event => setPublishNumber(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3"
-                      placeholder="Contoh: 001/SPWN/UND/ORG.01/XII/2026" />
-                  </label>
                   <label className="text-sm font-medium text-slate-700">
                     Nama penandatangan
                     <input value={publishSignatoryName} onChange={event => setPublishSignatoryName(event.target.value)}
