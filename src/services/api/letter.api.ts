@@ -90,8 +90,8 @@ export const letterApi = {
   reject: (id: string, reason: string) =>
     apiClient.post<{ id: string; status: string }>('letter.reject', { id, reason }),
 
-  publish: (id: string, letter_number: string, signatory_name: string, signatory_title: string) =>
-    apiClient.post<{ id: string; status: string; verification_token: string; verification_url: string }>('letter.publish', { id, letter_number, signatory_name, signatory_title }),
+  publish: (id: string, signatory_name: string, signatory_title: string) =>
+    apiClient.post<{ id: string; status: string; letter_number: string; verification_token: string; verification_url: string }>('letter.publish', { id, signatory_name, signatory_title }),
 
   verify: async (token: string) => {
     const response = await apiClient.get<LetterVerificationResult>(
