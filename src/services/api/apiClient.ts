@@ -66,6 +66,8 @@ class SpwnApiClient {
   }
 
   private getToken(override?: string | null): string | null {
+    // Explicit null means public request: do not attach the logged-in session.
+    if (override === null) return null;
     if (override) return override;
 
     if (this.tokenGetter) {
