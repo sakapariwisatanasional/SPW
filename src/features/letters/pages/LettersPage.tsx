@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { FileText, Plus, RefreshCw, Eye, Printer, Send, X, ClipboardCheck, CheckCircle2, RotateCcw, Ban } from 'lucide-react';
 import {
   letterApi,
@@ -19,7 +20,7 @@ const emptyMaster: LetterMasterData = {
 const today = () => new Date().toISOString().slice(0, 10);
 
 export const LettersPage: React.FC = () => {
-  const { hasPermission } = useAuthStore();
+  const { hasPermission, currentUser } = useAuthStore();
   const [items, setItems] = useState<LetterRecord[]>([]);
   const [pendingItems, setPendingItems] = useState<LetterRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'agenda' | 'approval'>('agenda');
@@ -48,8 +49,32 @@ export const LettersPage: React.FC = () => {
     body: '',
   });
 
-  const canManage = hasPermission('LETTER_MANAGE');
-  const canApprove = hasPermission('LETTER_APPROVE');
+  const isSuperAdmin = String(currentUser?.role || '').toUpperCase() === 'SUPER_ADMIN';
+  const canManage = isSuperAdmin || hasPermission('LETTER_MANAGE');
+  // Super Admin diberi akses UI approval; backend tetap wajib memvalidasi role/permission.
+  const canApprove = isSuperAdmin || hasPermission('LETTER_APPROVE');
+  const [letterQrDataUrl, setLetterQrDataUrl] = useState('');
+  const [letterQrError, setLetterQrError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const token = String(selectedLetter?.verification_token || '').trim();
+    setLetterQrDataUrl('');
+    setLetterQrError('');
+    if (!token) return;
+    const verificationUrl = `${window.location.origin}/verifikasi-surat/${encodeURIComponent(token)}`;
+    QRCode.toDataURL(verificationUrl, {
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: 'H',
+      color: { dark: '#123B2E', light: '#FFFFFF' },
+    }).then(url => {
+      if (active) setLetterQrDataUrl(url);
+    }).catch(error => {
+      if (active) setLetterQrError(error instanceof Error ? error.message : 'QR Code gagal dibuat.');
+    });
+    return () => { active = false; };
+  }, [selectedLetter?.verification_token]);
 
   const loadLetters = useCallback(async () => {
     setLoading(true);
@@ -544,7 +569,7 @@ export const LettersPage: React.FC = () => {
                     <CheckCircle2 className="mr-1 inline h-4 w-4" /> Setujui
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">Persetujuan mengubah status menjadi APPROVED. Penerbitan nomor, PDF, dan QR Code merupakan tahap berikutnya.</p>
+                <p className="mt-2 text-xs text-slate-500">Setelah disetujui, formulir penerbitan akan tersedia di bawah ini.</p>
               </div>
             )}
 
