@@ -25,6 +25,8 @@ import { DashboardPage } from './features/dashboard/pages/DashboardPage';
 import { MembershipPage } from './features/membership/pages/MembershipPage';
 import { VerificationPage } from './pages/public/VerificationPage';
 import { LetterVerificationPage } from './features/letters/pages/LetterVerificationPage';
+import { LettersPage } from './features/letters/pages/LettersPage';
+
 import { PublicRegistrationPage } from './features/membership/pages/PublicRegistrationPage';
 import { TourismPage } from './features/tourism/pages/TourismPage';
 import { ContentPage } from './features/content/pages/ContentPage';
@@ -103,6 +105,20 @@ export default function App() {
 
       case 'commerce':
         return <CommercePage />;
+
+      case 'e-surat':
+        if (
+          isPublicUser ||
+          ![ROLES.SUPER_ADMIN, ROLES.ADMIN_PUSAT].includes(currentUser.role)
+        ) {
+          return (
+            <AuthAccessBarrier
+              featureName="Persetujuan & Penerbitan Surat"
+              requiredRole="Super Admin / Admin Pusat"
+            />
+          );
+        }
+        return <LettersPage />;
 
       case 'analytics':
         if (isPublicUser) {
