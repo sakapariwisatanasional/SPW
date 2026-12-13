@@ -8,7 +8,7 @@ export const LetterVerificationPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const pathToken = window.location.pathname.match(/^\\/verifikasi-surat\\/([^/]+)\\/?$/i)?.[1];
+    const pathToken = window.location.pathname.match(/^\/verifikasi-surat\/([^/]+)\/?$/i)?.[1];
     const token = decodeURIComponent(pathToken || new URLSearchParams(window.location.search).get('token') || '');
     if (!token) {
       setError('Token verifikasi tidak tersedia.');
