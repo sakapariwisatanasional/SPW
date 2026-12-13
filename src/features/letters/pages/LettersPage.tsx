@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { FileText, Plus, RefreshCw, Eye, Printer, Send, X, ClipboardCheck, CheckCircle2, RotateCcw, Ban } from 'lucide-react';
 import {
   letterApi,
@@ -31,11 +30,12 @@ export const LettersPage: React.FC = () => {
   const [masterError, setMasterError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [selectedLetter, setSelectedLetter] = useState<LetterRecord | null>(null);
-  const [letterQrDataUrl, setLetterQrDataUrl] = useState('');
-  const [letterQrError, setLetterQrError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
+  const [publishNumber, setPublishNumber] = useState('');
+  const [publishSignatoryName, setPublishSignatoryName] = useState('');
+  const [publishSignatoryTitle, setPublishSignatoryTitle] = useState('');
   const [master, setMaster] = useState<LetterMasterData>(emptyMaster);
   const [form, setForm] = useState<CreateLetterDraftInput>({
     letter_type: '',
@@ -47,19 +47,6 @@ export const LettersPage: React.FC = () => {
     attachment: '',
     body: '',
   });
-
-  useEffect(() => {
-    let active = true;
-    setLetterQrDataUrl('');
-    setLetterQrError('');
-    const token = String((selectedLetter as any)?.verification_token || '').trim();
-    if (!selectedLetter || !token || ['DRAFT', 'REVISION'].includes(selectedLetter.status)) return;
-    const url = `https://spwapp.vercel.app/verifikasi-surat/${encodeURIComponent(token)}`;
-    QRCode.toDataURL(url, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
-      .then(value => { if (active) setLetterQrDataUrl(value); })
-      .catch(() => { if (active) setLetterQrError('QR Code belum dapat dibuat.'); });
-    return () => { active = false; };
-  }, [selectedLetter]);
 
   const canManage = hasPermission('LETTER_MANAGE');
   const canApprove = hasPermission('LETTER_APPROVE');
@@ -177,7 +164,7 @@ export const LettersPage: React.FC = () => {
   };
 
   const approveLetter = async (letter: LetterRecord) => {
-    if (!window.confirm('Setujui surat ini? Persetujuan ini belum menerbitkan nomor surat, PDF, atau QR Code.')) return;
+    if (!window.confirm('Setujui surat ini? Setelah disetujui, surat dapat dilanjutkan ke tahap penerbitan.')) return;
     setActionLoading(true);
     setActionError('');
     try {
@@ -228,6 +215,43 @@ export const LettersPage: React.FC = () => {
       await Promise.all([loadLetters(), loadPending()]);
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Gagal menolak surat.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const publishLetter = async (letter: LetterRecord) => {
+    if (!publishNumber.trim() || !publishSignatoryName.trim() || !publishSignatoryTitle.trim()) {
+      setActionError('Nomor surat, nama penandatangan, dan jabatan wajib diisi.');
+      return;
+    }
+    if (!window.confirm('Terbitkan surat ini? Setelah diterbitkan, status verifikasi publik menjadi DOKUMEN VALID.')) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await letterApi.publish(
+        letter.id,
+        publishNumber.trim(),
+        publishSignatoryName.trim(),
+        publishSignatoryTitle.trim()
+      );
+      const updated: LetterRecord = {
+        ...letter,
+        status: 'PUBLISHED',
+        letter_number: publishNumber.trim(),
+        signatory_name: publishSignatoryName.trim(),
+        signatory_title: publishSignatoryTitle.trim(),
+        verification_token: response.data?.verification_token || letter.verification_token,
+        published_at: new Date().toISOString(),
+      };
+      setSelectedLetter(updated);
+      setItems(current => current.map(item => item.id === letter.id ? updated : item));
+      setPublishNumber('');
+      setPublishSignatoryName('');
+      setPublishSignatoryTitle('');
+      await loadLetters();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menerbitkan surat.');
     } finally {
       setActionLoading(false);
     }
@@ -454,8 +478,8 @@ export const LettersPage: React.FC = () => {
                   <p className="text-sm">Sekretariat SAKA Pariwisata Nasional</p>
                 </div>
                 <div className="my-5 text-center">
-                  <h3 className="font-bold uppercase">DRAFT SURAT</h3>
-                  <p className="text-sm">Nomor: Belum diterbitkan</p>
+                  <h3 className="font-bold uppercase">{selectedLetter.status === 'PUBLISHED' ? 'SURAT RESMI' : selectedLetter.status === 'APPROVED' ? 'SURAT DISETUJUI' : 'DRAFT SURAT'}</h3>
+                  <p className="text-sm">Nomor: {selectedLetter.letter_number || 'Belum diterbitkan'}</p>
                 </div>
                 <div className="space-y-2 text-sm">
                   <p><strong>Perihal:</strong> {selectedLetter.subject || '-'}</p>
@@ -472,22 +496,31 @@ export const LettersPage: React.FC = () => {
                     <p>{selectedLetter.signatory_title || 'Jabatan belum ditetapkan'}</p>
                   </div>
                 </div>
+                {selectedLetter.verification_token && (
+                  <div className="mt-8 border-t border-slate-300 pt-5 text-center">
+                    <h4 className="font-semibold">QR Verifikasi Surat SPWN</h4>
+                    {letterQrDataUrl ? (
+                      <img src={letterQrDataUrl} alt="QR verifikasi surat SPWN" className="mx-auto mt-3 h-40 w-40" />
+                    ) : letterQrError ? (
+                      <p className="mt-2 text-sm text-red-600">{letterQrError}</p>
+                    ) : (
+                      <p className="mt-2 text-sm text-slate-500">Menyiapkan QR Code...</p>
+                    )}
+                    <p className="mt-2 break-all text-xs text-slate-500">
+                      https://spwapp.vercel.app/verifikasi-surat/{selectedLetter.verification_token}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Status verifikasi mengikuti database SPWN. Hanya PUBLISHED yang dinyatakan valid.
+                    </p>
+                  </div>
+                )}
                 <p className="mt-8 border-t pt-3 text-center text-xs text-slate-500">
-                  Pratinjau internal. Dokumen ini belum disahkan dan belum menjadi surat resmi SPWN.
+                  {selectedLetter.status === 'PUBLISHED'
+                    ? 'Dokumen telah diterbitkan oleh SPWN. Periksa keabsahannya melalui QR Code.'
+                    : 'Pratinjau internal. Dokumen belum berstatus PUBLISHED dan belum dinyatakan sebagai surat resmi.'}
                 </p>
               </div>
             </div>
-
-            {selectedLetter.status !== 'DRAFT' && selectedLetter.status !== 'REVISION' && (
-              <div className="border-t bg-white p-5">
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <h3 className="font-semibold text-slate-800">QR Verifikasi Surat SPWN</h3>
-                  {letterQrDataUrl ? <img src={letterQrDataUrl} alt="QR verifikasi surat SPWN" className="h-40 w-40" /> : <p className="text-sm text-slate-500">{letterQrError || 'Menyiapkan QR Code...'}</p>}
-                  <p className="max-w-xl break-all text-xs text-slate-500">Token: {(selectedLetter as any).verification_token || 'Token belum tersedia. Ajukan ulang surat setelah backend diperbarui.'}</p>
-                  <p className="text-xs text-slate-500">QR menunjukkan status terkini. Hanya status PUBLISHED yang dinyatakan valid.</p>
-                </div>
-              </div>
-            )}
 
             {canApprove && selectedLetter.status === 'SUBMITTED' && (
               <div className="border-t bg-slate-50 p-4">
@@ -512,6 +545,42 @@ export const LettersPage: React.FC = () => {
                   </button>
                 </div>
                 <p className="mt-2 text-xs text-slate-500">Persetujuan mengubah status menjadi APPROVED. Penerbitan nomor, PDF, dan QR Code merupakan tahap berikutnya.</p>
+              </div>
+            )}
+
+            {canApprove && selectedLetter.status === 'APPROVED' && (
+              <div className="border-t bg-blue-50 p-4">
+                <h3 className="font-semibold text-slate-900">Penerbitan surat</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Isi nomor surat serta nama dan jabatan penandatangan secara manual. QR verifikasi akan menggunakan token surat yang sama.
+                </p>
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <label className="text-sm font-medium text-slate-700 md:col-span-2">
+                    Nomor surat
+                    <input value={publishNumber} onChange={event => setPublishNumber(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3"
+                      placeholder="Contoh: 001/SPWN/UND/ORG.01/XII/2026" />
+                  </label>
+                  <label className="text-sm font-medium text-slate-700">
+                    Nama penandatangan
+                    <input value={publishSignatoryName} onChange={event => setPublishSignatoryName(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3"
+                      placeholder="Nama lengkap" />
+                  </label>
+                  <label className="text-sm font-medium text-slate-700">
+                    Jabatan penandatangan
+                    <input value={publishSignatoryTitle} onChange={event => setPublishSignatoryTitle(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3"
+                      placeholder="Jabatan" />
+                  </label>
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button type="button" disabled={actionLoading}
+                    onClick={() => void publishLetter(selectedLetter)}
+                    className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    <CheckCircle2 className="mr-1 inline h-4 w-4" /> Terbitkan surat & aktifkan verifikasi
+                  </button>
+                </div>
               </div>
             )}
 
